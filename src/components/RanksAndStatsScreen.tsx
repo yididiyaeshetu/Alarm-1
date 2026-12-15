@@ -69,27 +69,52 @@ export function RanksAndStatsScreen({
 
       {activeTab === 'ranks' ? (
         <div className="space-y-6">
-          <section className="rounded-3xl bg-[#1E1E1E] border border-white/[0.06] p-6 space-y-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-xs text-[#F57C14] font-semibold">
-                  Level {progress.current.level} · {state.xp} XP
-                </p>
-                <h2 className="font-display text-2xl font-extrabold text-white mt-0.5">
-                  {progress.current.title}
-                </h2>
+          <div className="grid lg:grid-cols-[1.6fr_0.9fr] gap-4">
+            <section className="rounded-3xl bg-[#1E1E1E] border border-[#D6A84F]/25 p-6 flex flex-col justify-between gap-4">
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-xs text-[#F57C14] font-semibold">
+                    Level {progress.current.level} · {state.xp} XP
+                  </p>
+                  <h2 className="font-display text-2xl font-extrabold text-white mt-0.5">
+                    {progress.current.title}
+                  </h2>
+                </div>
+                <span className="font-display text-3xl font-bold text-white tabular-nums">
+                  {progress.percent}%
+                </span>
               </div>
-              <span className="font-display text-3xl font-bold text-white tabular-nums">
-                {progress.percent}%
-              </span>
-            </div>
-            <div className="h-5 w-full rounded-xl hashed-progress-track overflow-hidden p-0.5">
-              <div
-                className="h-full rounded-lg bg-gradient-to-r from-[#D95F08] to-[#FF8B1F]"
-                style={{ width: `${Math.max(6, progress.percent)}%` }}
-              />
-            </div>
-          </section>
+              <div className="h-5 w-full rounded-xl hashed-progress-track overflow-hidden p-0.5">
+                <div
+                  className="h-full rounded-lg bg-gradient-to-r from-[#D6A84F] via-[#F57C14] to-[#F3CF7A]"
+                  style={{ width: `${Math.max(6, progress.percent)}%` }}
+                />
+              </div>
+            </section>
+
+            <section className="rounded-3xl bg-[#1E1E1E] border border-[#D6A84F]/25 p-6 flex flex-col justify-between gap-4">
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-white text-[#121212] flex items-center justify-center shrink-0">
+                    <Flame className="w-5 h-5 text-[#F57C14]" aria-hidden="true" />
+                  </div>
+                  <span className="text-sm font-semibold text-white">Streak</span>
+                </div>
+                <span className="text-xs font-mono text-[#F3CF7A] tabular-nums">
+                  Best {state.bestStreak}d
+                </span>
+              </div>
+
+              <div className="flex items-baseline justify-between gap-3">
+                <span className="font-display text-4xl font-extrabold text-white tabular-nums leading-none">
+                  {currentStreak}d
+                </span>
+                <span className="text-xs text-white/55">
+                  {currentStreak > 0 ? 'Keep the chain alive' : 'Complete today to start'}
+                </span>
+              </div>
+            </section>
+          </div>
 
           <section className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
             {BEAST_LEVELS.map((lvl) => {

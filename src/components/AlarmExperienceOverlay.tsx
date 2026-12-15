@@ -268,6 +268,10 @@ export function AlarmExperienceOverlay({
       });
     };
 
+    if (activeStage === 1) {
+      lastSpokenStageRef.current = 1;
+    }
+
     if (settings.ttsEnabled && !muted && activeStage >= 2 && lastSpokenStageRef.current !== activeStage) {
       lastSpokenStageRef.current = activeStage;
       playStageVoice();
@@ -477,17 +481,24 @@ export function AlarmExperienceOverlay({
           {view !== 'completed' && (
             <button
               type="button"
-              aria-label={muted ? 'Unmute alarm sound' : 'Mute alarm sound'}
+              aria-label={
+                view === 'movement-challenge'
+                  ? muted
+                    ? 'Unmute alarm sound'
+                    : 'Mute alarm sound'
+                  : 'Mute sound — opens push-ups challenge'
+              }
+              title={
+                view === 'movement-challenge'
+                  ? 'Toggle sound'
+                  : 'To mute the alarm, complete 5 push-ups'
+              }
               onClick={() => {
-                setMuted((m) => {
-                  const next = !m;
-                  if (!next) {
-                    lastSpokenStageRef.current = 0;
-                  } else {
-                    audioEngine.stopSpeech();
-                  }
-                  return next;
-                });
+                if (view !== 'movement-challenge') {
+                  setView('movement-challenge');
+                  return;
+                }
+                setMuted((m) => !m);
               }}
               className="min-h-[42px] px-3.5 rounded-full bg-[#1E1E1E] border border-[#D6A84F]/25 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
             >
@@ -593,7 +604,7 @@ export function AlarmExperienceOverlay({
                 ))}
                 <button
                   type="button"
-                  aria-label="Replay alarm sound and voice shout"
+                  aria-label="Play alarm sound and voice shout"
                   onClick={() => {
                     setMuted(false);
                     audioEngine.startAlarmLoop(activeStage, alarm.soundPreset, localVolume);

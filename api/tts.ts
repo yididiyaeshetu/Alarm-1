@@ -2,7 +2,7 @@ const CARTESIA_API_URL = 'https://api.cartesia.ai/tts/bytes';
 const CARTESIA_VERSION = '2026-08-14';
 // Kiefer - Assured Tone (Cartesia official deep male voice)
 const DEFAULT_MALE_VOICE_ID = '228fca29-3a0a-435c-8728-5cb483251068';
-const ALLOWED_STYLES = new Set(['hard', 'male-laugh']);
+const ALLOWED_STYLES = new Set(['hard', 'male-laugh', 'hype', 'calm']);
 
 interface ApiReq {
   method?: string;

@@ -16,8 +16,9 @@ class BeastAudioEngine {
   // Cartesia TTS state & in-memory audio cache
   private cartesiaConfigured: boolean | null = null;
   private statusPromise: Promise<boolean> | null = null;
-  private ttsCache = new Map<string, string>();
+  private ttsCache = new Map<string, ArrayBuffer>();
   private currentAudio: HTMLAudioElement | null = null;
+  private currentBufferSource: AudioBufferSourceNode | null = null;
   private speechToken = 0;
   private onStatusListeners = new Set<(status: string) => void>();
 
@@ -178,7 +179,7 @@ class BeastAudioEngine {
 
     // Heavy sub-bass Horizon anchor pulse
     this.playTone({
-      freq: extreme ? 116.54 : 116.54,
+      freq: 116.54,
       endFreq: 58.27,
       durationSec: 0.45,
       type: 'sine',
@@ -350,6 +351,16 @@ class BeastAudioEngine {
   }
 
   private stopActiveAudioOnly(): void {
+    if (this.currentBufferSource) {
+      try {
+        this.currentBufferSource.onended = null;
+        this.currentBufferSource.stop();
+        this.currentBufferSource.disconnect();
+      } catch {
+        // Ignore already stopped
+      }
+      this.currentBufferSource = null;
+    }
     if (this.currentAudio) {
       try {
         this.currentAudio.pause();
@@ -367,6 +378,50 @@ class BeastAudioEngine {
       }
     }
     this.isSpeaking = false;
+  }
+
+  private async playBufferViaContext(
+    bytes: ArrayBuffer,
+    volume: number,
+    token: number,
+    onEnded?: () => void
+  ): Promise<boolean> {
+    const audioCtxBundle = this.ensureContext();
+    if (!audioCtxBundle) return false;
+    const { ctx, out } = audioCtxBundle;
+
+    try {
+      if (ctx.state === 'suspended') {
+        await ctx.resume();
+      }
+      const decoded = await ctx.decodeAudioData(bytes.slice(0));
+      if (token !== this.speechToken) return true;
+
+      const source = ctx.createBufferSource();
+      const gain = ctx.createGain();
+      source.buffer = decoded;
+      gain.gain.setValueAtTime(this.clampVolume(volume), ctx.currentTime);
+      source.connect(gain);
+      gain.connect(out);
+
+      this.currentBufferSource = source;
+      this.isSpeaking = true;
+
+      source.onended = () => {
+        if (this.currentBufferSource === source) {
+          this.currentBufferSource = null;
+        }
+        if (token === this.speechToken) {
+          this.isSpeaking = false;
+        }
+        onEnded?.();
+      };
+
+      source.start(0);
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   private speakBrowser(text: string, options: SpeakOptions | undefined, token: number): void {
@@ -427,6 +482,8 @@ class BeastAudioEngine {
     const cleaned = text.trim();
     if (!cleaned || typeof window === 'undefined') return;
 
+    // Unlock AudioContext synchronously during user interaction before async TTS fetch
+    this.ensureContext();
     const token = ++this.speechToken;
     this.stopActiveAudioOnly();
 
@@ -449,9 +506,9 @@ class BeastAudioEngine {
     }
 
     const cacheKey = `${style}:${text}`;
-    let audioUrl = this.ttsCache.get(cacheKey);
+    let wavBytes = this.ttsCache.get(cacheKey);
 
-    if (!audioUrl) {
+    if (!wavBytes) {
       try {
         const res = await fetch('/api/tts', {
           method: 'POST',
@@ -477,12 +534,9 @@ class BeastAudioEngine {
           this.speakBrowser(text, options, token);
           return;
         }
-        const wavBytes = await res.arrayBuffer();
+        wavBytes = await res.arrayBuffer();
         if (token !== this.speechToken) return;
-
-        const blob = new Blob([wavBytes], { type: 'audio/wav' });
-        audioUrl = URL.createObjectURL(blob);
-        this.ttsCache.set(cacheKey, audioUrl);
+        this.ttsCache.set(cacheKey, wavBytes);
       } catch {
         this.emitSpeechStatus('Cartesia network error — using browser voice');
         this.speakBrowser(text, options, token);
@@ -490,23 +544,30 @@ class BeastAudioEngine {
       }
     }
 
+    const targetVolume = options?.volume ?? 0.85;
+    this.emitSpeechStatus('Playing Cartesia Sonic-3 (Male Voice)');
+    const playedViaCtx = await this.playBufferViaContext(wavBytes, targetVolume, token);
+    if (playedViaCtx || token !== this.speechToken) return;
+
+    const blobUrl = URL.createObjectURL(new Blob([wavBytes], { type: 'audio/wav' }));
     try {
-      const audio = new Audio(audioUrl);
-      audio.volume = this.clampVolume(options?.volume ?? 0.85);
+      const audio = new Audio(blobUrl);
+      audio.volume = this.clampVolume(targetVolume);
       this.currentAudio = audio;
       this.isSpeaking = true;
-      this.emitSpeechStatus('Playing Cartesia Sonic-3 (Male Voice)');
 
-      audio.onended = () => {
+      const cleanup = () => {
+        URL.revokeObjectURL(blobUrl);
         if (token === this.speechToken) {
           this.isSpeaking = false;
           this.currentAudio = null;
         }
       };
+
+      audio.onended = cleanup;
       audio.onerror = () => {
+        cleanup();
         if (token === this.speechToken) {
-          this.isSpeaking = false;
-          this.currentAudio = null;
           this.emitSpeechStatus('Audio decode fallback — using browser voice');
           this.speakBrowser(text, options, token);
         }
@@ -514,6 +575,7 @@ class BeastAudioEngine {
 
       await audio.play();
     } catch {
+      URL.revokeObjectURL(blobUrl);
       if (token === this.speechToken) {
         this.isSpeaking = false;
         this.currentAudio = null;
@@ -559,7 +621,7 @@ class BeastAudioEngine {
       const wavBytes = await res.arrayBuffer();
       const blob = new Blob([wavBytes], { type: 'audio/wav' });
       const cacheKey = `${voiceStyle}:${cleaned}`;
-      this.ttsCache.set(cacheKey, URL.createObjectURL(blob));
+      this.ttsCache.set(cacheKey, wavBytes);
       return { blob };
     } catch {
       return { blob: null, error: 'Network error reaching Cartesia.' };
@@ -571,8 +633,20 @@ class BeastAudioEngine {
     volume = 0.85,
     onEnded?: () => void
   ): Promise<boolean> {
+    this.ensureContext();
     const token = ++this.speechToken;
     this.stopActiveAudioOnly();
+
+    try {
+      const bytes = await blob.arrayBuffer();
+      if (token !== this.speechToken) return false;
+      const playedViaCtx = await this.playBufferViaContext(bytes, volume, token, onEnded);
+      if (playedViaCtx) return true;
+    } catch {
+      // Fall through to HTMLAudioElement
+    }
+
+    if (token !== this.speechToken) return false;
 
     const objectUrl = URL.createObjectURL(blob);
     try {
