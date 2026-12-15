@@ -5,7 +5,16 @@ import {
   computeAchievements,
   toLocalDateISO,
 } from './core/discipline';
-import type { AlarmConfig, AlarmStage, AppScreen, AppSettings, AppState, MovementType, UserProfile } from './types/beast';
+import type {
+  AlarmConfig,
+  AlarmStage,
+  AppScreen,
+  AppSettings,
+  AppState,
+  DailyVoiceMemo,
+  MovementType,
+  UserProfile,
+} from './types/beast';
 import { loadAppState, resetAppState, saveAppState } from './utils/storage';
 import { AlarmExperienceOverlay } from './components/AlarmExperienceOverlay';
 import { AlarmSetupScreen } from './components/AlarmSetupScreen';
@@ -14,6 +23,7 @@ import { NavigationShell } from './components/NavigationShell';
 import { OnboardingScreen } from './components/OnboardingScreen';
 import { RanksAndStatsScreen } from './components/RanksAndStatsScreen';
 import { SettingsScreen } from './components/SettingsScreen';
+import { VoiceMemoScreen } from './components/VoiceMemoScreen';
 import { WelcomeScreen } from './components/WelcomeScreen';
 
 export default function App() {
@@ -194,12 +204,40 @@ export default function App() {
     setScreen('welcome');
   };
 
+  const handleAddMemo = (memo: DailyVoiceMemo, activate: boolean) => {
+    setState((prev) => ({
+      ...prev,
+      voiceMemos: [memo, ...prev.voiceMemos],
+      activeMemoId: activate ? memo.id : prev.activeMemoId,
+    }));
+  };
+
+  const handleDeleteMemo = (memoId: string) => {
+    setState((prev) => {
+      const remaining = prev.voiceMemos.filter((m) => m.id !== memoId);
+      return {
+        ...prev,
+        voiceMemos: remaining,
+        activeMemoId: prev.activeMemoId === memoId ? (remaining[0]?.id ?? null) : prev.activeMemoId,
+      };
+    });
+  };
+
+  const handleSelectActiveMemo = (memoId: string | null) => {
+    setState((prev) => ({
+      ...prev,
+      activeMemoId: memoId,
+    }));
+  };
+
   const launchTestAlarm = (alarmId?: string) => {
     const target =
       (alarmId ? state.alarms.find((a) => a.id === alarmId) : undefined) ?? state.alarms[0];
     if (!target) return;
     setActiveAlarmModal({ alarm: target, isSimulation: true });
   };
+
+  const activeMemo = state.voiceMemos.find((m) => m.id === state.activeMemoId) ?? null;
 
   if (screen === 'welcome') {
     return <WelcomeScreen onStart={() => setScreen('onboarding')} />;
@@ -249,6 +287,18 @@ export default function App() {
           />
         )}
 
+        {screen === 'memos' && (
+          <VoiceMemoScreen
+            profile={state.profile}
+            memos={state.voiceMemos}
+            activeMemoId={state.activeMemoId}
+            volume={state.settings.volume}
+            onAddMemo={handleAddMemo}
+            onDeleteMemo={handleDeleteMemo}
+            onSelectActiveMemo={handleSelectActiveMemo}
+          />
+        )}
+
         {(screen === 'ranks' || screen === 'stats') && (
           <RanksAndStatsScreen
             state={state}
@@ -276,6 +326,7 @@ export default function App() {
           qrStationCode={state.qrStationCode}
           history={state.history}
           xp={state.xp}
+          activeMemo={activeMemo}
           isSimulation={activeAlarmModal.isSimulation}
           onCompleteMission={handleCompleteMission}
           onExitSimulation={() => setActiveAlarmModal(null)}

@@ -26,14 +26,19 @@ export function SettingsScreen({
   });
   const [confirmReset, setConfirmReset] = useState(false);
   const [cartesiaReady, setCartesiaReady] = useState<boolean | null>(null);
+  const [voiceTestNote, setVoiceTestNote] = useState<string>('');
 
   useEffect(() => {
     let active = true;
     void audioEngine.checkCartesiaStatus().then((ready) => {
       if (active) setCartesiaReady(ready);
     });
+    const unsubscribe = audioEngine.subscribeSpeechStatus((msg) => {
+      if (active) setVoiceTestNote(msg);
+    });
     return () => {
       active = false;
+      unsubscribe();
     };
   }, []);
 
@@ -113,11 +118,13 @@ export function SettingsScreen({
             Test Voice Coach
           </button>
           <p className="text-xs text-white/55">
-            {cartesiaReady === null
-              ? 'Checking Cartesia AI Voice...'
-              : cartesiaReady
-                ? 'Cartesia AI Voice: Active'
-                : 'Browser Voice Fallback (Add CARTESIA_API_KEY for Cartesia Sonic)'}
+            {voiceTestNote
+              ? voiceTestNote
+              : cartesiaReady === null
+                ? 'Checking Cartesia AI Voice...'
+                : cartesiaReady
+                  ? 'Cartesia AI Voice: Active'
+                  : 'Browser Voice Fallback (Add CARTESIA_API_KEY for Cartesia Sonic)'}
           </p>
         </div>
       </section>

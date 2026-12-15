@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  buildDailyMemoScript,
   calculateChallengeXp,
   calculateCurrentStreak,
   calculateLongestStreak,
@@ -197,4 +198,20 @@ test('Achievements unlock based on milestones and QR code verification normalize
 
   assert.equal(verifyStationCode(' beast-up-7492 ', 'BEAST-UP-7492'), true);
   assert.equal(verifyStationCode('wrong', 'BEAST-UP-7492'), false);
+});
+
+test('Daily memo script generator adapts tone and embeds user profile goals', () => {
+  const hard = buildDailyMemoScript(sampleProfile, 'hard');
+  assert.match(hard, /Alex/);
+  assert.match(hard, /Become an AI Engineer/);
+
+  const hype = buildDailyMemoScript(sampleProfile, 'hype');
+  assert.match(hype, /Master AI and Machine Learning/);
+
+  const laugh = buildDailyMemoScript(sampleProfile, 'male-laugh');
+  assert.match(laugh, /Haha/);
+  assert.match(laugh, /Never skipping morning deep work/);
+
+  const calm = buildDailyMemoScript(sampleProfile, 'calm');
+  assert.match(calm, /Good morning, Alex/);
 });

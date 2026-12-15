@@ -3,11 +3,15 @@ export type ChallengeMode = 'qr-and-move' | 'move-only' | 'accessible-hold';
 export type MovementType = 'pushups' | 'squats' | 'jumping-jacks' | 'stretch-breaths';
 export type AlarmStage = 1 | 2 | 3;
 
+export type MemoTone = 'hard' | 'hype' | 'male-laugh' | 'calm';
+export type MemoSource = 'cartesia' | 'recorded';
+
 export type AppScreen =
   | 'welcome'
   | 'onboarding'
   | 'dashboard'
   | 'alarms'
+  | 'memos'
   | 'ranks'
   | 'stats'
   | 'settings';
@@ -61,6 +65,17 @@ export interface AppSettings {
   accessibleChallengeDefault: boolean;
 }
 
+export interface DailyVoiceMemo {
+  id: string;
+  title: string;
+  source: MemoSource;
+  tone: MemoTone;
+  script: string;
+  durationSec: number;
+  createdAtISO: string;
+  hasStoredAudio: boolean;
+}
+
 export interface AppState {
   profile: UserProfile;
   alarms: AlarmConfig[];
@@ -69,6 +84,8 @@ export interface AppState {
   bestStreak: number;
   qrStationCode: string;
   settings: AppSettings;
+  voiceMemos: DailyVoiceMemo[];
+  activeMemoId: string | null;
 }
 
 export interface BeastLevelInfo {

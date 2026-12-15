@@ -1,5 +1,6 @@
 import { addDaysISO, toLocalDateISO } from '../core/discipline';
 import type { AppState } from '../types/beast';
+import { clearAllMemoAudioBlobs } from './memoAudioStore';
 
 const STORAGE_KEY = 'wake_the_beast_state_v1';
 
@@ -85,6 +86,20 @@ export function createDefaultState(autostartSeed = false): AppState {
         reducedMotion: false,
         accessibleChallengeDefault: false,
       },
+      voiceMemos: [
+        {
+          id: 'memo-seed-1',
+          title: 'Morning Lock-In',
+          source: 'cartesia',
+          tone: 'hard',
+          script:
+            "Jordan, get out of bed right now. You didn't set Become an AI Engineer just to sleep through the morning. Honor Morning deep work before scrolling and move.",
+          durationSec: 8,
+          createdAtISO: `${addDaysISO(today, -1)}T21:30:00`,
+          hasStoredAudio: false,
+        },
+      ],
+      activeMemoId: 'memo-seed-1',
     };
   }
 
@@ -124,6 +139,8 @@ export function createDefaultState(autostartSeed = false): AppState {
       reducedMotion: false,
       accessibleChallengeDefault: false,
     },
+    voiceMemos: [],
+    activeMemoId: null,
   };
 }
 
@@ -147,6 +164,11 @@ export function loadAppState(autostart = false): AppState {
       bestStreak: typeof parsed.bestStreak === 'number' ? parsed.bestStreak : base.bestStreak,
       qrStationCode: typeof parsed.qrStationCode === 'string' && parsed.qrStationCode ? parsed.qrStationCode : base.qrStationCode,
       settings: { ...base.settings, ...(parsed.settings ?? {}) },
+      voiceMemos: Array.isArray(parsed.voiceMemos) ? parsed.voiceMemos : base.voiceMemos,
+      activeMemoId:
+        typeof parsed.activeMemoId === 'string' || parsed.activeMemoId === null
+          ? parsed.activeMemoId
+          : base.activeMemoId,
     };
     if (autostart && !merged.profile.onboardingCompleted) {
       const seeded = createDefaultState(true);
@@ -173,5 +195,6 @@ export function resetAppState(): AppState {
   } catch {
     // Ignore
   }
+  void clearAllMemoAudioBlobs();
   return createDefaultState(false);
 }

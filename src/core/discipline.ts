@@ -4,6 +4,7 @@ import type {
   AlarmStage,
   BeastLevelInfo,
   ChallengeRecord,
+  MemoTone,
   MovementType,
   UserProfile,
 } from '../types/beast';
@@ -307,7 +308,7 @@ export function getStageMessages(
     badge: 'Stage 3',
     headline: 'BROOOOW...',
     subline: '',
-    ttsScript: `Haha... brooo, are you actually still in that bed right now? Look at the clock! You said you wouldn't quit on ${nonNeg}. Stop playing around, put your hands on the floor, and give me five push-ups right now!`,
+    ttsScript: `Haha... brooo! Are you SERIOUSLY still lying in that bed right now?! [laughter] Wake up!! Look at the clock! You swore you wouldn't quit on ${nonNeg}! Stop being soft, get off that pillow RIGHT NOW, and give me five push-ups! MOVE!`,
   };
 }
 
@@ -377,4 +378,23 @@ export function verifyStationCode(scanned: string, expected: string): boolean {
   const cleanExpected = expected.trim().toUpperCase();
   if (!cleanScanned || !cleanExpected) return false;
   return cleanScanned === cleanExpected;
+}
+
+export function buildDailyMemoScript(profile: UserProfile, tone: MemoTone): string {
+  const name = profile.name.trim() || 'Bro';
+  const goal = profile.biggestGoal.trim() || 'your biggest goal';
+  const mission = profile.currentMission.trim() || 'your daily mission';
+  const nonNeg = profile.nonNegotiable.trim() || 'showing up early';
+  const motivation = profile.motivation.trim() || 'building a life you respect';
+
+  if (tone === 'male-laugh') {
+    return `Haha... ${name}, you really thought you were gonna hit snooze today? Remember ${nonNeg}. Stand up right now and earn ${goal}.`;
+  }
+  if (tone === 'hype') {
+    return `Yo ${name}! Today is built for ${mission}. Nobody is outworking you today. Lock in for ${motivation} and go dominate!`;
+  }
+  if (tone === 'calm') {
+    return `Good morning, ${name}. Breathe, stand tall, and remember who you are becoming: ${goal}. Today's priority is ${mission}. Let's begin.`;
+  }
+  return `${name}, get out of bed right now. You didn't set ${goal} just to sleep through the morning. Honor ${nonNeg} and move.`;
 }

@@ -1,9 +1,9 @@
-import type { AlarmStage, SoundPreset } from '../types/beast';
+import type { AlarmStage, MemoTone, SoundPreset } from '../types/beast';
 
 interface SpeakOptions {
   rate?: number;
   volume?: number;
-  voiceStyle?: 'hard' | 'male-laugh';
+  voiceStyle?: MemoTone;
 }
 
 class BeastAudioEngine {
@@ -19,6 +19,20 @@ class BeastAudioEngine {
   private ttsCache = new Map<string, string>();
   private currentAudio: HTMLAudioElement | null = null;
   private speechToken = 0;
+  private onStatusListeners = new Set<(status: string) => void>();
+
+  public subscribeSpeechStatus(listener: (status: string) => void): () => void {
+    this.onStatusListeners.add(listener);
+    return () => {
+      this.onStatusListeners.delete(listener);
+    };
+  }
+
+  private emitSpeechStatus(status: string): void {
+    for (const listener of this.onStatusListeners) {
+      listener(status);
+    }
+  }
 
   private ensureContext(): { ctx: AudioContext; out: AudioNode } | null {
     if (typeof window === 'undefined') return null;
@@ -155,6 +169,81 @@ class BeastAudioEngine {
     });
   }
 
+  private playOverTheHorizonAggressive(safeVol: number, extreme: boolean): void {
+    // Recognizable Over the Horizon 6-note motif driven hard for Stage 2 and extreme ("even worse") for Stage 3
+    const baseSub = extreme ? safeVol * 0.95 : safeVol * 0.72;
+    const brassVol = extreme ? safeVol * 0.62 : safeVol * 0.45;
+    const leadVol = extreme ? safeVol * 0.56 : safeVol * 0.42;
+    const tempoScale = extreme ? 0.8 : 0.9;
+
+    // Heavy sub-bass Horizon anchor pulse
+    this.playTone({
+      freq: extreme ? 116.54 : 116.54,
+      endFreq: 58.27,
+      durationSec: 0.45,
+      type: 'sine',
+      gainValue: baseSub,
+      delaySec: 0,
+      filterCutoff: 420,
+    });
+    if (extreme) {
+      this.playTone({
+        freq: 174.61,
+        endFreq: 58.27,
+        durationSec: 0.45,
+        type: 'sine',
+        gainValue: baseSub * 0.85,
+        delaySec: 0.85,
+        filterCutoff: 500,
+      });
+    }
+
+    const notes: Array<{ freq: number; delay: number; dur: number }> = [
+      { freq: 466.16, delay: 0.0, dur: 0.28 },
+      { freq: 523.25, delay: 0.2 * tempoScale, dur: 0.28 },
+      { freq: 698.46, delay: 0.42 * tempoScale, dur: 0.44 },
+      { freq: 932.33, delay: 0.82 * tempoScale, dur: 0.52 },
+      { freq: 783.99, delay: 1.3 * tempoScale, dur: 0.36 },
+      { freq: 698.46, delay: 1.62 * tempoScale, dur: 0.72 },
+    ];
+
+    notes.forEach((n) => {
+      // Smooth punchy sawtooth Horizon lead
+      this.playTone({
+        freq: n.freq,
+        durationSec: n.dur,
+        type: 'sawtooth',
+        gainValue: leadVol,
+        delaySec: n.delay,
+        attackSec: 0.015,
+        filterCutoff: extreme ? 3800 : 2400,
+        endCutoff: extreme ? 4600 : 1900,
+      });
+      // Detuned aggressive octave / brass stack
+      this.playTone({
+        freq: n.freq * (extreme ? 1.006 : 0.5),
+        durationSec: n.dur,
+        type: 'sawtooth',
+        gainValue: brassVol * 0.65,
+        delaySec: n.delay,
+        attackSec: 0.015,
+        filterCutoff: extreme ? 3200 : 1800,
+      });
+      if (extreme) {
+        // Sharp high urgency harmonic for Stage 3
+        this.playTone({
+          freq: n.freq * 2,
+          durationSec: n.dur * 0.65,
+          type: 'square',
+          gainValue: safeVol * 0.22,
+          delaySec: n.delay,
+          attackSec: 0.01,
+          filterCutoff: 3600,
+        });
+      }
+    });
+  }
+
   public triggerAlarmBurst(stage: AlarmStage, preset: SoundPreset, volume: number): void {
     const duckFactor = this.isSpeaking ? 0.3 : 1;
     const safeVol = this.clampVolume(volume) * duckFactor;
@@ -182,87 +271,20 @@ class BeastAudioEngine {
     }
 
     if (stage === 2) {
-      // Stage 2: Harder AND smoother — deep sub kick punch + warm detuned brass horn glide through resonant low-pass
-      const hardVol = safeVol * 0.65;
-      this.playTone({
-        freq: 140,
-        endFreq: 52,
-        durationSec: 0.38,
-        type: 'sine',
-        gainValue: hardVol * 0.95,
-        delaySec: 0,
-        filterCutoff: 400,
-      });
-      this.playTone({
-        freq: 220,
-        endFreq: 293.66,
-        durationSec: 0.48,
-        type: 'sawtooth',
-        gainValue: hardVol * 0.55,
-        delaySec: 0,
-        filterCutoff: 900,
-        endCutoff: 2400,
-      });
-      this.playTone({
-        freq: 222.5,
-        endFreq: 296.5,
-        durationSec: 0.48,
-        type: 'sawtooth',
-        gainValue: hardVol * 0.5,
-        delaySec: 0,
-        filterCutoff: 900,
-        endCutoff: 2400,
-      });
-      this.playTone({
-        freq: 329.63,
-        endFreq: 440,
-        durationSec: 0.42,
-        type: 'sawtooth',
-        gainValue: hardVol * 0.52,
-        delaySec: 0.48,
-        filterCutoff: 1100,
-        endCutoff: 2800,
-      });
+      // Stage 2: Same Over the Horizon alarm melody driven hard & bold
+      this.playOverTheHorizonAggressive(safeVol, false);
       return;
     }
 
-    // Stage 3: Ultra-smooth warm sub-bass wave + velvety tension chord that lets the male voice feel front-and-center
-    const smoothVol = safeVol * 0.48;
-    this.playTone({
-      freq: 98,
-      endFreq: 110,
-      durationSec: 0.9,
-      type: 'sine',
-      gainValue: smoothVol * 0.85,
-      delaySec: 0,
-      filterCutoff: 320,
-    });
-    this.playTone({
-      freq: 196,
-      endFreq: 220,
-      durationSec: 0.9,
-      type: 'triangle',
-      gainValue: smoothVol * 0.45,
-      delaySec: 0,
-      filterCutoff: 700,
-      endCutoff: 1300,
-    });
-    this.playTone({
-      freq: 293.66,
-      endFreq: 329.63,
-      durationSec: 0.75,
-      type: 'sine',
-      gainValue: smoothVol * 0.35,
-      delaySec: 0.15,
-      filterCutoff: 1200,
-    });
+    // Stage 3: Same Over the Horizon alarm melody pushed even harder & faster ("even worse")
+    this.playOverTheHorizonAggressive(safeVol, true);
   }
 
   public startAlarmLoop(stage: AlarmStage, preset: SoundPreset, volume: number): void {
     this.stopAlarmLoop();
     this.triggerAlarmBurst(stage, preset, volume);
     const intervalMs =
-      stage === 1 ? (preset === 'over-the-horizon' ? 3050 : 1400) : stage === 2 ? 980 : 1100;
+      stage === 1 ? (preset === 'over-the-horizon' ? 3050 : 1400) : stage === 2 ? 2450 : 1950;
     this.loopTimer = window.setInterval(() => {
       this.triggerAlarmBurst(stage, preset, volume);
     }, intervalMs);
@@ -358,7 +380,8 @@ class BeastAudioEngine {
     }
     try {
       window.speechSynthesis.cancel();
-      const utterance = new SpeechSynthesisUtterance(text);
+      const spokenText = text.replace(/\[laughter\]/gi, 'Ha ha!');
+      const utterance = new SpeechSynthesisUtterance(spokenText);
       const style = options?.voiceStyle ?? 'hard';
       const baseRate = options?.rate ?? 1.06;
 
@@ -420,6 +443,7 @@ class BeastAudioEngine {
     if (token !== this.speechToken) return;
 
     if (!configured) {
+      this.emitSpeechStatus('Browser fallback (CARTESIA_API_KEY not set on server)');
       this.speakBrowser(text, options, token);
       return;
     }
@@ -438,15 +462,29 @@ class BeastAudioEngine {
 
         const contentType = res.headers.get('content-type') ?? '';
         if (!res.ok || !contentType.includes('audio/')) {
+          let detail = `Cartesia error (${res.status})`;
+          try {
+            const errJson = (await res.json()) as { upstreamStatus?: number };
+            if (errJson.upstreamStatus === 401 || errJson.upstreamStatus === 403) {
+              detail = 'Cartesia rejected API key (401/403) — using browser voice';
+            } else if (errJson.upstreamStatus) {
+              detail = `Cartesia error (${errJson.upstreamStatus}) — using browser voice`;
+            }
+          } catch {
+            // Keep generic detail
+          }
+          this.emitSpeechStatus(detail);
           this.speakBrowser(text, options, token);
           return;
         }
-        const blob = await res.blob();
+        const wavBytes = await res.arrayBuffer();
         if (token !== this.speechToken) return;
 
+        const blob = new Blob([wavBytes], { type: 'audio/wav' });
         audioUrl = URL.createObjectURL(blob);
         this.ttsCache.set(cacheKey, audioUrl);
       } catch {
+        this.emitSpeechStatus('Cartesia network error — using browser voice');
         this.speakBrowser(text, options, token);
         return;
       }
@@ -457,6 +495,7 @@ class BeastAudioEngine {
       audio.volume = this.clampVolume(options?.volume ?? 0.85);
       this.currentAudio = audio;
       this.isSpeaking = true;
+      this.emitSpeechStatus('Playing Cartesia Sonic-3 (Male Voice)');
 
       audio.onended = () => {
         if (token === this.speechToken) {
@@ -468,6 +507,7 @@ class BeastAudioEngine {
         if (token === this.speechToken) {
           this.isSpeaking = false;
           this.currentAudio = null;
+          this.emitSpeechStatus('Audio decode fallback — using browser voice');
           this.speakBrowser(text, options, token);
         }
       };
@@ -479,6 +519,89 @@ class BeastAudioEngine {
         this.currentAudio = null;
         this.speakBrowser(text, options, token);
       }
+    }
+  }
+
+  public async generateCartesiaBlob(
+    text: string,
+    voiceStyle: MemoTone
+  ): Promise<{ blob: Blob | null; error?: string }> {
+    const cleaned = text.trim();
+    if (!cleaned) {
+      return { blob: null, error: 'Enter a motivation script first.' };
+    }
+
+    try {
+      const res = await fetch('/api/tts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ transcript: cleaned, voiceStyle }),
+      });
+
+      const contentType = res.headers.get('content-type') ?? '';
+      if (!res.ok || !contentType.includes('audio/')) {
+        let message = `Cartesia unavailable (${res.status})`;
+        try {
+          const data = (await res.json()) as { upstreamStatus?: number; error?: string };
+          if (res.status === 503) {
+            message = 'CARTESIA_API_KEY is not configured yet.';
+          } else if (data.upstreamStatus === 401 || data.upstreamStatus === 403) {
+            message = 'Cartesia rejected the API key.';
+          } else if (data.error) {
+            message = data.error;
+          }
+        } catch {
+          // Ignore JSON parse errors
+        }
+        return { blob: null, error: message };
+      }
+
+      const wavBytes = await res.arrayBuffer();
+      const blob = new Blob([wavBytes], { type: 'audio/wav' });
+      const cacheKey = `${voiceStyle}:${cleaned}`;
+      this.ttsCache.set(cacheKey, URL.createObjectURL(blob));
+      return { blob };
+    } catch {
+      return { blob: null, error: 'Network error reaching Cartesia.' };
+    }
+  }
+
+  public async playAudioBlob(
+    blob: Blob,
+    volume = 0.85,
+    onEnded?: () => void
+  ): Promise<boolean> {
+    const token = ++this.speechToken;
+    this.stopActiveAudioOnly();
+
+    const objectUrl = URL.createObjectURL(blob);
+    try {
+      const audio = new Audio(objectUrl);
+      audio.volume = this.clampVolume(volume);
+      this.currentAudio = audio;
+      this.isSpeaking = true;
+
+      const cleanup = () => {
+        URL.revokeObjectURL(objectUrl);
+        if (token === this.speechToken) {
+          this.isSpeaking = false;
+          this.currentAudio = null;
+        }
+        onEnded?.();
+      };
+
+      audio.onended = cleanup;
+      audio.onerror = cleanup;
+      await audio.play();
+      return true;
+    } catch {
+      URL.revokeObjectURL(objectUrl);
+      if (token === this.speechToken) {
+        this.isSpeaking = false;
+        this.currentAudio = null;
+      }
+      onEnded?.();
+      return false;
     }
   }
 

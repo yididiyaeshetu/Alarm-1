@@ -1,4 +1,4 @@
-import { AlarmClock, Award, Flame, Home, Settings } from 'lucide-react';
+import { AlarmClock, Award, Flame, Home, Mic, Settings } from 'lucide-react';
 import type { AppScreen } from '../types/beast';
 
 interface NavigationShellProps {
@@ -17,6 +17,7 @@ export function NavigationShell({
   const navItems: Array<{ id: AppScreen; label: string; mobileLabel: string; icon: typeof Home }> = [
     { id: 'dashboard', label: 'Dashboard', mobileLabel: 'Home', icon: Home },
     { id: 'alarms', label: 'Alarms', mobileLabel: 'Alarms', icon: AlarmClock },
+    { id: 'memos', label: 'Voice Memos', mobileLabel: 'Memos', icon: Mic },
     { id: 'ranks', label: 'Ranks & Stats', mobileLabel: 'Ranks', icon: Award },
     { id: 'settings', label: 'Settings', mobileLabel: 'Settings', icon: Settings },
   ];
@@ -75,7 +76,7 @@ export function NavigationShell({
 
       <nav
         aria-label="Mobile navigation"
-        className="md:hidden fixed bottom-0 left-0 right-0 z-40 h-16 bg-[#161616]/95 backdrop-blur-md border-t border-white/[0.08] grid grid-cols-4 items-center px-2"
+        className="md:hidden fixed bottom-0 left-0 right-0 z-40 h-16 bg-[#161616]/95 backdrop-blur-md border-t border-white/[0.08] grid grid-cols-5 items-center px-2"
       >
         {navItems.map((item) => {
           const Icon = item.icon;

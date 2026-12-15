@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { AlarmClock, CheckCircle2, Flame, Pencil, Play, Trophy } from 'lucide-react';
+import { AlarmClock, CheckCircle2, Flame, Mic, Pencil, Play, Trophy } from 'lucide-react';
 import {
   calculateCurrentStreak,
   formatTime12Or24,
@@ -45,6 +45,7 @@ export function DashboardScreen({
   const liveMins = String(now.getMinutes()).padStart(2, '0');
   const primaryArmed = primaryAlarm?.enabled ?? false;
   const formattedPrimary = primaryAlarm ? formatTime12Or24(primaryAlarm.time) : { main: '06:30', period: 'AM' };
+  const activeMemo = state.voiceMemos.find((m) => m.id === state.activeMemoId) ?? null;
 
   return (
     <div className="max-w-5xl mx-auto px-4 sm:px-8 pt-6 space-y-4">
@@ -230,6 +231,35 @@ export function DashboardScreen({
           </button>
         </section>
       )}
+
+      {/* Daily Voice Memo Row */}
+      <section className="rounded-2xl bg-[#1E1E1E] border border-[#D6A84F]/20 px-4 py-3 flex items-center justify-between gap-4">
+        <div className="flex items-center gap-3.5 min-w-0">
+          <div className="w-10 h-10 rounded-xl bg-white text-[#121212] flex items-center justify-center shrink-0">
+            <Mic className="w-5 h-5 text-[#F57C14]" aria-hidden="true" />
+          </div>
+          <div className="min-w-0">
+            <p className="text-sm font-semibold text-white truncate">
+              {activeMemo ? activeMemo.title : 'Daily Voice Memo'}
+            </p>
+            <p className="text-xs text-white/50 truncate">
+              {activeMemo
+                ? activeMemo.source === 'cartesia'
+                  ? 'Cartesia AI morning callout ready'
+                  : `Personal recording · ${activeMemo.durationSec}s`
+                : 'Record or generate with Cartesia AI'}
+            </p>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => onNavigate('memos')}
+          className="min-h-[40px] px-4 rounded-full bg-[#2A2A2A] hover:bg-[#333333] text-xs font-semibold text-[#F3CF7A] cursor-pointer shrink-0"
+        >
+          {activeMemo ? 'Studio' : 'Create'}
+        </button>
+      </section>
     </div>
   );
 }

@@ -30,10 +30,12 @@ import type {
   AlarmStage,
   AppSettings,
   ChallengeRecord,
+  DailyVoiceMemo,
   MovementType,
   UserProfile,
 } from '../types/beast';
 import { audioEngine } from '../utils/audioEngine';
+import { loadMemoAudioBlob } from '../utils/memoAudioStore';
 import { BrandEmblem } from './BrandEmblem';
 
 interface AlarmExperienceOverlayProps {
@@ -43,6 +45,7 @@ interface AlarmExperienceOverlayProps {
   qrStationCode: string;
   history: ChallengeRecord[];
   xp: number;
+  activeMemo?: DailyVoiceMemo | null;
   isSimulation: boolean;
   onCompleteMission: (result: {
     alarmTime: string;
@@ -63,6 +66,7 @@ export function AlarmExperienceOverlay({
   qrStationCode,
   history,
   xp,
+  activeMemo = null,
   isSimulation,
   onCompleteMission,
   onExitSimulation,
@@ -233,30 +237,53 @@ export function AlarmExperienceOverlay({
       audioEngine.startAlarmLoop(activeStage, alarm.soundPreset, localVolume);
     }
 
-    if (settings.ttsEnabled && !muted && activeStage >= 2 && lastSpokenStageRef.current !== activeStage) {
-      lastSpokenStageRef.current = activeStage;
+    const playStageVoice = () => {
+      if (activeStage === 2 && activeMemo) {
+        if (activeMemo.hasStoredAudio) {
+          void loadMemoAudioBlob(activeMemo.id).then((blob) => {
+            if (blob) {
+              void audioEngine.playAudioBlob(blob, localVolume);
+            } else {
+              audioEngine.speak(activeMemo.script || stageCopy.ttsScript, {
+                rate: activeMemo.tone === 'calm' ? 0.98 : 1.08,
+                volume: localVolume,
+                voiceStyle: activeMemo.tone,
+              });
+            }
+          });
+          return;
+        }
+        audioEngine.speak(activeMemo.script || stageCopy.ttsScript, {
+          rate: activeMemo.tone === 'calm' ? 0.98 : 1.08,
+          volume: localVolume,
+          voiceStyle: activeMemo.tone,
+        });
+        return;
+      }
+
       audioEngine.speak(stageCopy.ttsScript, {
-        rate: activeStage === 3 ? 1.04 : 1.12,
+        rate: activeStage === 3 ? 1.12 : 1.1,
         volume: localVolume,
         voiceStyle: activeStage === 3 ? 'male-laugh' : 'hard',
       });
+    };
+
+    if (settings.ttsEnabled && !muted && activeStage >= 2 && lastSpokenStageRef.current !== activeStage) {
+      lastSpokenStageRef.current = activeStage;
+      playStageVoice();
     }
 
     let repeatSpeechTimer: number | null = null;
     if (settings.ttsEnabled && !muted && activeStage >= 2) {
       repeatSpeechTimer = window.setInterval(() => {
-        audioEngine.speak(stageCopy.ttsScript, {
-          rate: activeStage === 3 ? 1.04 : 1.12,
-          volume: localVolume,
-          voiceStyle: activeStage === 3 ? 'male-laugh' : 'hard',
-        });
+        playStageVoice();
       }, activeStage === 3 ? 13000 : 16000);
     }
 
     return () => {
       if (repeatSpeechTimer !== null) window.clearInterval(repeatSpeechTimer);
     };
-  }, [activeStage, alarm.soundPreset, localVolume, muted, settings.ttsEnabled, stageCopy.ttsScript, view]);
+  }, [activeMemo, activeStage, alarm.soundPreset, localVolume, muted, settings.ttsEnabled, stageCopy.ttsScript, view]);
 
   useEffect(() => {
     return () => {
@@ -451,7 +478,17 @@ export function AlarmExperienceOverlay({
             <button
               type="button"
               aria-label={muted ? 'Unmute alarm sound' : 'Mute alarm sound'}
-              onClick={() => setMuted((m) => !m)}
+              onClick={() => {
+                setMuted((m) => {
+                  const next = !m;
+                  if (!next) {
+                    lastSpokenStageRef.current = 0;
+                  } else {
+                    audioEngine.stopSpeech();
+                  }
+                  return next;
+                });
+              }}
               className="min-h-[42px] px-3.5 rounded-full bg-[#1E1E1E] border border-[#D6A84F]/25 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
             >
               {muted ? (
@@ -463,16 +500,14 @@ export function AlarmExperienceOverlay({
             </button>
           )}
 
-          {isSimulation && view !== 'completed' && (
+          {view !== 'completed' && (
             <button
               type="button"
-              onClick={() => {
-                audioEngine.stopAll();
-                stopCamera();
-                onExitSimulation();
-              }}
-              aria-label="Exit Preview"
-              className="min-h-[42px] min-w-[42px] rounded-full bg-[#1E1E1E] border border-white/10 hover:bg-white/10 flex items-center justify-center cursor-pointer"
+              disabled
+              aria-disabled="true"
+              aria-label={isSimulation ? 'Close locked while alarm is active' : 'Close locked until push-ups completed'}
+              title="Finish push-ups to stop the alarm"
+              className="min-h-[42px] min-w-[42px] rounded-full bg-[#1E1E1E] border border-white/10 text-white/30 opacity-40 flex items-center justify-center cursor-not-allowed"
             >
               <X className="w-4 h-4" aria-hidden="true" />
             </button>
@@ -539,7 +574,7 @@ export function AlarmExperienceOverlay({
                 STOP · DO {targetReps} PUSH-UPS
               </button>
 
-              <div className="flex items-center justify-center gap-2 pt-2">
+              <div className="flex flex-wrap items-center justify-center gap-2 pt-2">
                 {([1, 2, 3] as AlarmStage[]).map((stageNum) => (
                   <button
                     key={stageNum}
@@ -556,6 +591,45 @@ export function AlarmExperienceOverlay({
                     Stage {stageNum}
                   </button>
                 ))}
+                <button
+                  type="button"
+                  aria-label="Replay alarm sound and voice shout"
+                  onClick={() => {
+                    setMuted(false);
+                    audioEngine.startAlarmLoop(activeStage, alarm.soundPreset, localVolume);
+                    if (activeStage === 2 && activeMemo) {
+                      if (activeMemo.hasStoredAudio) {
+                        void loadMemoAudioBlob(activeMemo.id).then((blob) => {
+                          if (blob) {
+                            void audioEngine.playAudioBlob(blob, localVolume);
+                          } else {
+                            audioEngine.speak(activeMemo.script || stageCopy.ttsScript, {
+                              rate: activeMemo.tone === 'calm' ? 0.98 : 1.08,
+                              volume: localVolume,
+                              voiceStyle: activeMemo.tone,
+                            });
+                          }
+                        });
+                      } else {
+                        audioEngine.speak(activeMemo.script || stageCopy.ttsScript, {
+                          rate: activeMemo.tone === 'calm' ? 0.98 : 1.08,
+                          volume: localVolume,
+                          voiceStyle: activeMemo.tone,
+                        });
+                      }
+                    } else if (activeStage >= 2) {
+                      audioEngine.speak(stageCopy.ttsScript, {
+                        rate: activeStage === 3 ? 1.12 : 1.1,
+                        volume: localVolume,
+                        voiceStyle: activeStage === 3 ? 'male-laugh' : 'hard',
+                      });
+                    }
+                  }}
+                  className="min-h-[40px] px-4 rounded-full text-xs font-semibold bg-[#1E1E1E] text-[#F57C14] border border-[#F57C14]/45 inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Volume2 className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Sound</span>
+                </button>
                 <button
                   type="button"
                   onClick={handleOpenScanner}
