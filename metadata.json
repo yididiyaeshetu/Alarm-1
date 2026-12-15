@@ -1,0 +1,6 @@
+{
+  "name": "WAKE THE BEAST",
+  "description": "A luxury Gen Z morning discipline alarm app with 3-stage wake-up escalations, physical morning challenges, XP ranks, and personalized goal coaching.",
+  "requestFramePermissions": ["camera", "microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
